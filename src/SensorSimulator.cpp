@@ -9,6 +9,8 @@
 #include <iomanip>
 #include <sstream>
 #include <string>
+#include <filesystem>
+#include <fstream>
 
 Sensor::Sensor(int id) : id_(id), avg_temp_(0), extreme_temp_({0, 0}){ history_temp_.reserve(100); }
 
@@ -31,10 +33,27 @@ void SensorSimulator::read_once(){
     int id = dist_id_(rng_);
     //随机数日志
     std::string ts = format_time(std::chrono::system_clock::now());
+    //终端输出
     std::cout << "[" << ts << "] "
               << "传感器ID: " << std::setw(3) << id
               << " 温度: " << std::fixed << std::setprecision(2) << temp
               << "℃" << std::defaultfloat << std::setprecision(6) <<std::endl;
+    //文件输出
+    std::filesystem::path p;
+    if(ts != "[时间转换失败]")
+        p = std::filesystem::path("log") / ts.substr(0, 10) / "sensor_log.txt";
+    else
+        p = std::filesystem::path("log") / "unclassified" / "sensor_log.txt";
+    std::error_code ec;
+    std::filesystem::create_directories(p.parent_path(), ec);
+    if(ec){
+        std::cerr << "无法创建目录: " << ec.message() << std::endl;
+    }
+    std::ofstream fout(p, std::ios::app);
+    fout << "[" << ts << "] "
+         << "传感器ID: " << std::setw(3) << id
+         << " 温度: " << std::fixed << std::setprecision(2) << temp
+         << "℃" << std::defaultfloat << std::setprecision(6) <<std::endl;
     sensor_.try_emplace(id, id).first->second.record(temp);
     sample_count_++;
 }
@@ -57,8 +76,10 @@ void SensorSimulator::print_stats() const{
         if(sensor.history_temp().empty()) continue;
         std::cout << "\n传感器ID:" << id;
         std::cout << " 温度: ";
-        for(int i = 0; i < sensor.history_temp().size(); i++){
-            if(i) std::cout << " -> ";
+        for(size_t i = 0; i < sensor.history_temp().size(); i++){
+            if(i){
+                std::cout << " -> ";
+            }
             std::cout << std::fixed << std::setprecision(2) << sensor.history_temp()[i];
         }
         std::cout << "\n平均温度:" << sensor.avg_temp()
